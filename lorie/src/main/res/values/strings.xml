@@ -59,6 +59,24 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="lorie_pref_hideCutout">Hide display cutout (if any)</string>
     <string name="lorie_pref_screenIdleTimeout">Screen idle timeout</string>
 
+    <string name="lorie_pref_nightsky">Nightsky keyboard and trackpad</string>
+    <string name="lorie_pref_nightskyPanel">Use the Nightsky panel</string>
+    <string name="lorie_pref_nightskyPanel_summary">A PC keyboard, trackpad and mouse buttons below the X11 screen. The Back button shows and hides it.</string>
+    <string name="lorie_pref_nightskyFitScreen">Fit the screen below the camera</string>
+    <string name="lorie_pref_nightskyFitScreen_summary">Uses the whole display and sizes the X11 screen to the space between the camera and the panel. Needs the native or scaled resolution mode.</string>
+    <string name="lorie_pref_nightskyHeight">Panel height, %</string>
+    <string name="lorie_pref_nightskyPointerSpeed">Pointer speed, %</string>
+    <string name="lorie_pref_nightskyScrollSpeed">Scroll speed, %</string>
+    <string name="lorie_pref_nightskyNaturalScroll">Natural scrolling</string>
+    <string name="lorie_pref_nightskyNaturalScroll_summary">The page follows your fingers.</string>
+    <string name="lorie_pref_nightskyMomentum">Keep scrolling after a flick</string>
+    <string name="lorie_pref_nightskyTapToClick">Tap the trackpad to click</string>
+    <string name="lorie_pref_nightskyDoubleTapRightClick">Double tap for right click</string>
+    <string name="lorie_pref_nightskyDoubleTapRightClick_summary">Single taps wait a moment for a second one.</string>
+    <string name="lorie_pref_nightskyHoldToDrag">Hold still on the trackpad to drag</string>
+    <string name="lorie_pref_nightskyHaptics">Vibrate on press</string>
+    <string name="lorie_pref_nightskyClock24">24-hour clock</string>
+
     <string name="lorie_pref_touchMode">Touchscreen input mode</string>
     <string name="lorie_pref_scaleTouchpad">Apply display scale factor to touchpad</string>
     <string name="lorie_pref_showStylusClickOverride">Show stylus click options</string>

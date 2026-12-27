@@ -6,6 +6,7 @@
         <Preference app:title="@string/lorie_pref_output" app:fragment="output" />
         <Preference app:title="@string/lorie_pref_pointer" app:fragment="pointer" />
         <Preference app:title="@string/lorie_pref_kbd" app:fragment="kbd" />
+        <Preference app:title="@string/lorie_pref_nightsky" app:fragment="nightsky" />
         <Preference app:title="@string/lorie_pref_other" app:fragment="other" />
         <Preference app:key="version" app:title="@string/lorie_pref_version" />
     </PreferenceScreen>
@@ -54,6 +55,20 @@
         <SwitchPreferenceCompat app:key="pauseKeyInterceptingWithEsc" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="filterOutWinkey" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="enforceCharBasedInput" app:defaultValue="false" />
+    </PreferenceScreen>
+    <PreferenceScreen app:key="nightsky">
+        <SwitchPreferenceCompat app:key="nightskyPanel" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="nightskyFitScreen" app:defaultValue="true" />
+        <SeekBarPreference app:key="nightskyHeight" app:defaultValue="40" app:min="25" android:max="70" app:seekBarIncrement="1" app:showSeekBarValue="true" app:updatesContinuously="true" />
+        <SeekBarPreference app:key="nightskyPointerSpeed" app:defaultValue="100" app:min="25" android:max="300" app:seekBarIncrement="5" app:showSeekBarValue="true" app:updatesContinuously="true" />
+        <SeekBarPreference app:key="nightskyScrollSpeed" app:defaultValue="100" app:min="25" android:max="300" app:seekBarIncrement="5" app:showSeekBarValue="true" app:updatesContinuously="true" />
+        <SwitchPreferenceCompat app:key="nightskyNaturalScroll" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="nightskyMomentum" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="nightskyTapToClick" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="nightskyDoubleTapRightClick" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="nightskyHoldToDrag" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="nightskyHaptics" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="nightskyClock24" app:defaultValue="false" />
     </PreferenceScreen>
     <PreferenceScreen app:key="other">
         <SwitchPreferenceCompat app:key="clipboardEnable" app:defaultValue="true" />

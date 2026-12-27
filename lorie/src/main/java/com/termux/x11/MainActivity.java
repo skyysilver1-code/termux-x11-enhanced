@@ -12,6 +12,7 @@ import android.app.ActivityOptions;
 import android.app.AppOpsManager;
 import android.app.PictureInPictureParams;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
@@ -38,6 +39,7 @@ import android.util.Log;
 import android.util.Rational;
 import android.util.TypedValue;
 import android.view.Display;
+import android.view.DisplayCutout;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.InputDevice;
@@ -45,6 +47,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.PointerIcon;
+import android.view.RoundedCorner;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -74,12 +77,15 @@ import com.termux.x11.extrakeys.ExtraKeysInfo;
 import com.termux.x11.input.InputEventSender;
 import com.termux.x11.input.InputStub;
 import com.termux.x11.input.TouchInputHandler;
+import com.termux.x11.nightsky.NightskyPanel;
+import com.termux.x11.nightsky.PanelSettings;
 import com.termux.x11.utils.ImeHeightProvider;
 import com.termux.x11.utils.KeyInterceptor;
 import com.termux.x11.utils.TermuxX11ExtraKeys;
 import com.termux.x11.utils.X11ToolbarViewPager;
 
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -317,8 +323,8 @@ public class MainActivity extends AppCompatActivity {
         if (modeValue > 2)
             prefs.touchMode.put("1");
 
-        oldFullscreen = prefs.fullscreen.get();
-        oldHideCutout = prefs.hideCutout.get();
+        oldFullscreen = isFullscreen();
+        oldHideCutout = isDrawingUnderCutout();
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setContentView(R.layout.main_activity);
@@ -360,8 +366,21 @@ public class MainActivity extends AppCompatActivity {
         }
         lorieView.setOnKeyListener(mLorieKeyListener);
 
-        lorieView.setCallback((screenWidth, screenHeight, inputTransform) ->
-                mInputHandler.handleInputTransformChanged(screenWidth, screenHeight, inputTransform));
+        lorieView.setCallback((screenWidth, screenHeight, inputTransform) -> {
+            float scale = inputTransform.mapRadius(1);
+            if (scale > 0 && scale < Float.POSITIVE_INFINITY) // it is not a number before the first layout
+                nightskyPointerScale = scale;
+            mInputHandler.handleInputTransformChanged(screenWidth, screenHeight, inputTransform);
+        });
+
+        frm.setOnApplyWindowInsetsListener((v, insets) -> {
+            handler.post(this::updateNightskyPanel);
+            return v.onApplyWindowInsets(insets);
+        });
+        ((View) frm.getParent()).addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)
+                handler.post(this::updateNightskyPanel);
+        });
 
         displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         orientationListener = new OrientationEventListener(this) {
@@ -595,7 +614,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void showMouseAuxButtons(boolean show) {
         View v = findViewById(R.id.mouse_buttons);
-        v.setVisibility((getLorieView().connected() && show && "1".equals(prefs.touchMode.get())) ? View.VISIBLE : View.GONE);
+        v.setVisibility((getLorieView().connected() && show && !isNightskyPanelShown() && "1".equals(prefs.touchMode.get())) ? View.VISIBLE : View.GONE);
         v.setAlpha(isInPictureInPictureMode ? 0.f : 0.7f);
         makeSureHelpersAreVisibleAndInScreenBounds();
     }
@@ -836,7 +855,7 @@ public class MainActivity extends AppCompatActivity {
         useTermuxEKBarBehaviour = prefs.useTermuxEKBarBehaviour.get();
         showIMEWhileExternalConnected = prefs.showIMEWhileExternalConnected.get();
 
-        findViewById(R.id.mouse_buttons).setVisibility(prefs.showMouseHelper.get() && "1".equals(prefs.touchMode.get()) && getLorieView().connected() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.mouse_buttons).setVisibility(!isNightskyPanelShown() && prefs.showMouseHelper.get() && "1".equals(prefs.touchMode.get()) && getLorieView().connected() ? View.VISIBLE : View.GONE);
         showMouseAuxButtons(prefs.showMouseHelper.get());
         showStylusAuxButtons(prefs.showStylusClickOverride.get());
 
@@ -916,7 +935,8 @@ public class MainActivity extends AppCompatActivity {
         final ViewPager pager = getTerminalToolbarViewPager();
         ViewGroup parent = (ViewGroup) pager.getParent();
 
-        boolean showNow = !isInPictureInPictureMode && getLorieView().connected() && prefs.showAdditionalKbd.get()
+        updateNightskyPanel();
+        boolean showNow = !isNightskyPanelShown() && !isInPictureInPictureMode && getLorieView().connected() && prefs.showAdditionalKbd.get()
                 && prefs.additionalKbdVisible.get() && (imeShown || imeAnimating || !prefs.hideEKBarWithoutIme.get());
 
         pager.setVisibility(showNow ? View.VISIBLE : View.INVISIBLE);
@@ -1009,12 +1029,15 @@ public class MainActivity extends AppCompatActivity {
         // so content must stop there too, regardless of Reseed.
         boolean barReservesKeyboardSpace = pos == PAGER_POSITION_BOTTOM && ekbarContentInset > 0;
         int imeContentInset = barReservesKeyboardSpace ? bottomMargin : (prefs.Reseed.get() ? imeHeight : 0);
+        // The Nightsky panel sits at the bottom, where a soft keyboard would cover it rather than stack on it.
+        int bottomInset = Math.max(imeContentInset + (pos == PAGER_POSITION_BOTTOM ? ekbarContentInset : 0), nightskyPanelHeight);
+        Rect camera = getCameraInsets();
 
-        getLorieView().setContentInsets(pos == PAGER_POSITION_LEFT ? ekbarContentInset : 0,
-                pos == PAGER_POSITION_TOP ? ekbarContentInset : 0,
-                pos == PAGER_POSITION_RIGHT ? ekbarContentInset : 0,
-                imeContentInset + (pos == PAGER_POSITION_BOTTOM ? ekbarContentInset : 0));
-        getLorieView().setObscuredBottom(imeHeight - imeContentInset);
+        getLorieView().setContentInsets(camera.left + (pos == PAGER_POSITION_LEFT ? ekbarContentInset : 0),
+                camera.top + (pos == PAGER_POSITION_TOP ? ekbarContentInset : 0),
+                camera.right + (pos == PAGER_POSITION_RIGHT ? ekbarContentInset : 0),
+                Math.max(bottomInset, camera.bottom));
+        getLorieView().setObscuredBottom(Math.max(0, imeHeight - Math.max(imeContentInset, nightskyPanelHeight)));
 
         ViewPager pager = getTerminalToolbarViewPager();
         ViewGroup.MarginLayoutParams pagerParams = (ViewGroup.MarginLayoutParams) pager.getLayoutParams();
@@ -1022,6 +1045,160 @@ public class MainActivity extends AppCompatActivity {
             pagerParams.bottomMargin = bottomMargin;
             pager.setLayoutParams(pagerParams);
         }
+    }
+
+    private NightskyPanel nightskyPanel;
+    /** Hidden with its close button or with the action which otherwise toggles the soft keyboard, until that action is used again. */
+    private boolean nightskyPanelHidden = false;
+    private int nightskyPanelHeight = 0;
+    private float nightskyPointerScale = 1;
+
+    private boolean isNightskyPanelShown() {
+        return nightskyPanel != null && nightskyPanel.getVisibility() == View.VISIBLE;
+    }
+
+    /** The window covers the whole display, and the X11 screen is kept clear of the camera in it. */
+    private boolean isNightskyFitting() {
+        return prefs.nightskyPanel.get() && prefs.nightskyFitScreen.get();
+    }
+
+    private boolean isFullscreen() {
+        return prefs.fullscreen.get() || isNightskyFitting();
+    }
+
+    private boolean isDrawingUnderCutout() {
+        return prefs.hideCutout.get() || isNightskyFitting();
+    }
+
+    /** What the camera takes from each side of the window. */
+    private Rect getCameraInsets() {
+        Rect result = new Rect();
+        if (SDK_INT < VERSION_CODES.P || isInPictureInPictureMode || !isNightskyFitting())
+            return result;
+
+        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
+        if (cutout != null)
+            result.set(cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(), cutout.getSafeInsetRight(), cutout.getSafeInsetBottom());
+        return result;
+    }
+
+    /** Room for the navigation gesture area and the rounded screen corners below the mouse buttons of the panel. */
+    private int getNightskyPanelBottomPadding() {
+        if (SDK_INT < VERSION_CODES.R || !isNightskyFitting())
+            return 0;
+
+        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null)
+            return 0;
+
+        int navigation = Math.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom,
+                insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom);
+        navigation = Math.min(navigation, Math.round(16 * getResources().getDisplayMetrics().density));
+        int radius = 0;
+        if (SDK_INT >= VERSION_CODES.S)
+            for (int position : new int[] { RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT }) {
+                RoundedCorner corner = insets.getRoundedCorner(position);
+                radius = Math.max(radius, corner == null ? 0 : corner.getRadius());
+            }
+        return navigation + Math.round(Math.max(0, radius - navigation) * .3f);
+    }
+
+    private PanelSettings getNightskyPanelSettings() {
+        PanelSettings settings = new PanelSettings();
+        settings.pointerSpeed = prefs.nightskyPointerSpeed.get();
+        settings.scrollSpeed = prefs.nightskyScrollSpeed.get();
+        settings.naturalScroll = prefs.nightskyNaturalScroll.get();
+        settings.tapToClick = prefs.nightskyTapToClick.get();
+        settings.doubleTapRightClick = prefs.nightskyDoubleTapRightClick.get();
+        settings.holdToDrag = prefs.nightskyHoldToDrag.get();
+        settings.momentum = prefs.nightskyMomentum.get();
+        settings.haptics = prefs.nightskyHaptics.get();
+        settings.clock24 = prefs.nightskyClock24.get();
+        return settings;
+    }
+
+    private NightskyPanel createNightskyPanel() {
+        final LorieView lorieView = getLorieView();
+        return new NightskyPanel(this, getNightskyPanelSettings(), new NightskyPanel.Sink() {
+            @Override public void key(int keyCode, boolean down) {
+                lorieView.sendKeyEvent(0, keyCode, down);
+            }
+
+            @Override public void paste(String text) {
+                if (text.indexOf('\n') < 0 && text.indexOf('\r') < 0) {
+                    lorieView.sendTextEvent(text.getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                // Typing several lines would run each of them in a terminal, so they go through the clipboard instead.
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Termux:X11", text));
+                lorieView.checkForClipboardChange();
+                handler.postDelayed(() -> {
+                    lorieView.sendKeyEvent(0, KeyEvent.KEYCODE_CTRL_LEFT, true);
+                    lorieView.sendKeyEvent(0, KeyEvent.KEYCODE_V, true);
+                    lorieView.sendKeyEvent(0, KeyEvent.KEYCODE_V, false);
+                    lorieView.sendKeyEvent(0, KeyEvent.KEYCODE_CTRL_LEFT, false);
+                }, 150);
+            }
+
+            @Override public void move(float dx, float dy) {
+                lorieView.sendMouseEvent(dx * nightskyPointerScale, dy * nightskyPointerScale, InputStub.BUTTON_UNDEFINED, false, true);
+            }
+
+            @Override public void scroll(float vertical, float horizontal) {
+                // X11 counts scrolling down and to the right as positive.
+                lorieView.sendMouseWheelEvent(horizontal, -vertical);
+            }
+
+            @Override public void mouseButton(int button, boolean down) {
+                lorieView.sendMouseEvent(0, 0, button, down, true);
+            }
+
+            @Override public void openSettings() {
+                startActivity(new Intent(MainActivity.this, LoriePreferences.class) {{ setAction(Intent.ACTION_MAIN); }});
+            }
+
+            @Override public void hide() {
+                nightskyPanelHidden = true;
+                setTerminalToolbarView();
+            }
+        });
+    }
+
+    /** Shows, hides and sizes the Nightsky panel, and gives the X11 screen exactly what is left above it. */
+    private void updateNightskyPanel() {
+        if (isFinishing() || isDestroyed())
+            return;
+
+        boolean show = prefs.nightskyPanel.get() && !nightskyPanelHidden && !isInPictureInPictureMode && getLorieView().connected();
+        FrameLayout root = (FrameLayout) frm.getParent();
+        if (show && nightskyPanel == null) {
+            nightskyPanel = createNightskyPanel();
+            root.addView(nightskyPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
+        }
+
+        int height = 0;
+        if (show) {
+            Rect camera = getCameraInsets();
+            int bottomPadding = getNightskyPanelBottomPadding();
+            int available = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom();
+            height = available <= 0 ? 0 : Math.round(available * prefs.nightskyHeight.get() / 100f) + bottomPadding;
+            nightskyPanel.configure(getNightskyPanelSettings());
+            nightskyPanel.setPadding(camera.left, 0, camera.right, bottomPadding);
+            ViewGroup.LayoutParams params = nightskyPanel.getLayoutParams();
+            if (params.height != height) {
+                params.height = height;
+                nightskyPanel.setLayoutParams(params);
+            }
+        }
+        if (nightskyPanel != null)
+            nightskyPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show)
+            findViewById(R.id.mouse_buttons).setVisibility(View.GONE);
+
+        nightskyPanelHeight = height;
+        applyContentInsets();
     }
 
     public void setIme(int height, boolean shown) {
@@ -1142,7 +1319,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyImmersiveMode() {
-        boolean isFullscreen = prefs.fullscreen.get();
+        boolean isFullscreen = isFullscreen();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(!isFullscreen);
@@ -1212,8 +1389,8 @@ public class MainActivity extends AppCompatActivity {
 
     void applyWindowSettings() {
         Window window = getWindow();
-        boolean fullscreen = prefs.fullscreen.get();
-        boolean hideCutout = prefs.hideCutout.get();
+        boolean fullscreen = isFullscreen();
+        boolean hideCutout = isDrawingUnderCutout();
 
         // Recreating would take the window out of picture-in-picture, so it waits for the normal size.
         if (!isInPictureInPictureMode && (oldHideCutout != hideCutout || oldFullscreen != fullscreen)) {
@@ -1335,6 +1512,11 @@ public class MainActivity extends AppCompatActivity {
     public void toggleKeyboardVisibility() {
         Log.d("MainActivity", "Toggling keyboard visibility");
         LorieView view = getLorieView();
+        if (prefs.nightskyPanel.get()) {
+            nightskyPanelHidden = !nightskyPanelHidden;
+            setTerminalToolbarView();
+            return;
+        }
         if (!externalKeyboardConnected || showIMEWhileExternalConnected)
             view.toggleKeyboardVisible();
         else
@@ -1360,7 +1542,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
             setTerminalToolbarView();
-            findViewById(R.id.mouse_buttons).setVisibility(prefs.showMouseHelper.get() && "1".equals(prefs.touchMode.get()) && connected ? View.VISIBLE : View.GONE);
+            findViewById(R.id.mouse_buttons).setVisibility(!isNightskyPanelShown() && prefs.showMouseHelper.get() && "1".equals(prefs.touchMode.get()) && connected ? View.VISIBLE : View.GONE);
             findViewById(R.id.stub).setVisibility(connected?View.INVISIBLE:View.VISIBLE);
             findViewById(R.id.no_server_signal).setVisibility(View.GONE);
             getLorieView().setVisibility(connected?View.VISIBLE:View.INVISIBLE);
