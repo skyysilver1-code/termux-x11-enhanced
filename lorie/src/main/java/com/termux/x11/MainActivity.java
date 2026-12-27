@@ -79,6 +79,7 @@ import com.termux.x11.input.InputStub;
 import com.termux.x11.input.TouchInputHandler;
 import com.termux.x11.nightsky.NightskyPanel;
 import com.termux.x11.nightsky.PanelSettings;
+import com.termux.x11.nightsky.RefreshRate;
 import com.termux.x11.utils.ImeHeightProvider;
 import com.termux.x11.utils.KeyInterceptor;
 import com.termux.x11.utils.TermuxX11ExtraKeys;
@@ -1387,6 +1388,14 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** A window in picture-in-picture leaves the rate to the app behind it. */
+    private void applyRefreshRate() {
+        Display.Mode mode = isInPictureInPictureMode ? null :
+                RefreshRate.choose(getWindowManager().getDefaultDisplay(), prefs.nightskyRefreshRate.get());
+        RefreshRate.apply(getWindow(), mode);
+        getLorieView().setPreferredFrameRate(mode == null ? 0 : mode.getRefreshRate());
+    }
+
     void applyWindowSettings() {
         Window window = getWindow();
         boolean fullscreen = isFullscreen();
@@ -1436,6 +1445,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        applyRefreshRate();
         setWindowFlag(FLAG_FULLSCREEN, fullscreen);
         applyScreenIdleTimeout();
         applyImmersiveMode();
@@ -1502,6 +1512,8 @@ public class MainActivity extends AppCompatActivity {
         setTerminalToolbarView();
         if (!isInPictureInPictureMode)
             applyWindowSettings();
+        else
+            applyRefreshRate();
 
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
     }

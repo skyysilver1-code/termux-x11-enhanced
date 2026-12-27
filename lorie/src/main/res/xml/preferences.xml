@@ -59,6 +59,7 @@
     <PreferenceScreen app:key="nightsky">
         <SwitchPreferenceCompat app:key="nightskyPanel" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="nightskyFitScreen" app:defaultValue="true" />
+        <ListPreference app:key="nightskyRefreshRate" app:defaultValue="120" app:entries="@array/nightskyRefreshRateEntries" app:entryValues="@array/nightskyRefreshRateValues" />
         <SeekBarPreference app:key="nightskyHeight" app:defaultValue="40" app:min="25" android:max="70" app:seekBarIncrement="1" app:showSeekBarValue="true" app:updatesContinuously="true" />
         <SeekBarPreference app:key="nightskyPointerSpeed" app:defaultValue="100" app:min="25" android:max="300" app:seekBarIncrement="5" app:showSeekBarValue="true" app:updatesContinuously="true" />
         <SeekBarPreference app:key="nightskyScrollSpeed" app:defaultValue="100" app:min="25" android:max="300" app:seekBarIncrement="5" app:showSeekBarValue="true" app:updatesContinuously="true" />

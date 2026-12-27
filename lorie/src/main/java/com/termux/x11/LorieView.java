@@ -16,6 +16,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.drawable.ColorDrawable;
+import android.hardware.display.DisplayManager;
 import android.opengl.GLES20;
 import android.os.Build;
 import android.os.Handler;
@@ -51,6 +52,7 @@ import android.widget.FrameLayout;
 import androidx.core.math.MathUtils;
 
 import com.termux.x11.input.InputStub;
+import com.termux.x11.nightsky.RefreshRate;
 import com.termux.x11.utils.SamsungDexUtils;
 
 import java.util.Set;
@@ -360,6 +362,7 @@ public class LorieView extends FrameLayout implements InputStub {
         @Override public void surfaceCreated(@NonNull SurfaceHolder holder) {}
 
         @Override public void surfaceChanged(@NonNull SurfaceHolder holder, int f, int width, int height) {
+            RefreshRate.apply(holder.getSurface(), preferredFrameRate);
             activity.windowChanged(holder.getSurface());
             width = getMeasuredWidth();
             height = getMeasuredHeight();
@@ -381,6 +384,22 @@ public class LorieView extends FrameLayout implements InputStub {
 
         @Override public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
             activity.cursorWindowChanged(null);
+        }
+    };
+
+    private final DisplayManager displayManager = (DisplayManager) getContext().getSystemService(Context.DISPLAY_SERVICE);
+    private float preferredFrameRate;
+    private int reportedFrameRate;
+    // The display switches a moment after it is asked to, and X clients pace themselves by the rate
+    // they were told. Drops are not reported, an idle display would resize the X screen back and forth.
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) {}
+        @Override public void onDisplayRemoved(int id) {}
+        @Override public void onDisplayChanged(int id) {
+            Display display = getDisplay();
+            if (display != null && display.getDisplayId() == id && mNativeContext != 0 && !dimensionsFrozen
+                    && reportedFrameRate != 0 && (int) display.getRefreshRate() > reportedFrameRate)
+                sendWindowChange();
         }
     };
 
@@ -415,14 +434,24 @@ public class LorieView extends FrameLayout implements InputStub {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
             requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER | InputDevice.SOURCE_CLASS_TRACKBALL);
         Choreographer.getInstance().postFrameCallback(cursorPlacer);
+        displayManager.registerDisplayListener(displayListener, getHandler());
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        displayManager.unregisterDisplayListener(displayListener);
         Choreographer.getInstance().removeFrameCallback(cursorPlacer);
         nativeDestroy(mNativeContext);
         mNativeContext = 0;
+    }
+
+    /** 0 leaves the rate to the system. */
+    void setPreferredFrameRate(float rate) {
+        if (preferredFrameRate == rate)
+            return;
+        preferredFrameRate = rate;
+        RefreshRate.apply(pictureView.getHolder().getSurface(), rate);
     }
 
     public void setCallback(Callback callback) {
@@ -577,6 +606,7 @@ public class LorieView extends FrameLayout implements InputStub {
         else
             name = "external";
 
+        reportedFrameRate = framerate;
         sendWindowChange(mNativeContext, p.x, p.y, framerate, name);
     }
 

@@ -10,6 +10,16 @@
         <item>2</item>
         <item>3</item>
     </string-array>
+    <string-array name="nightskyRefreshRateEntries">
+        <item>System</item>
+        <item>Up to 120 Hz</item>
+        <item>Highest available</item>
+    </string-array>
+    <string-array name="nightskyRefreshRateValues">
+        <item>system</item>
+        <item>120</item>
+        <item>highest</item>
+    </string-array>
     <string-array name="screenIdleTimeoutEntries">
         <item>Never (keep screen on)</item>
         <item>1 minute</item>

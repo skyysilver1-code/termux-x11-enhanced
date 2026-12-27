@@ -64,6 +64,7 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="lorie_pref_nightskyPanel_summary">A PC keyboard, trackpad and mouse buttons below the X11 screen. The Back button shows and hides it.</string>
     <string name="lorie_pref_nightskyFitScreen">Fit the screen below the camera</string>
     <string name="lorie_pref_nightskyFitScreen_summary">Uses the whole display and sizes the X11 screen to the space between the camera and the panel. Needs the native or scaled resolution mode.</string>
+    <string name="lorie_pref_nightskyRefreshRate">Screen refresh rate</string>
     <string name="lorie_pref_nightskyHeight">Panel height, %</string>
     <string name="lorie_pref_nightskyPointerSpeed">Pointer speed, %</string>
     <string name="lorie_pref_nightskyScrollSpeed">Scroll speed, %</string>

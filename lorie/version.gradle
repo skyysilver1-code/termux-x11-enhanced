@@ -6,7 +6,7 @@ ext.termuxX11VersionName = {
     if ('git log -1 --format=%s'.execute().text.startsWith('chore(release): '))
         return version
     // This fork counts its own builds. Never use a number containing 2, 6 or 8, and skip 13.
-    "${version}-nightsky1"
+    "${version}-nightsky3"
 }()
 
 // Single source of truth for the NDK version. Anything building :lorie (this repo's own
